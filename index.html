@@ -57,6 +57,7 @@
     .dish-thumb{width:65px;height:49px;object-fit:cover;border-radius:8px;display:block;margin-bottom:5px}.dish-placeholder{width:65px;height:49px;display:grid;place-items:center;background:var(--surface-2);border-radius:8px;color:var(--muted);margin-bottom:5px}
     #dishPreview{width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:var(--surface-2)}
     @media(max-width:760px){.customer-mode .menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none;gap:8px}.customer-mode .product-card{padding:9px}.customer-mode .product-foot{flex-wrap:wrap;gap:7px}.customer-mode .product-name{min-height:32px}.customer-mode .qty input{width:36px}.customer-mode .qty button{width:25px;height:25px}}
+    .kitchen-mode .main{margin:0;width:100%}.kitchen-mode .content{max-width:1000px;padding:18px}.kitchen-mode .topbar{position:sticky}.kitchen-mode .filters{display:none}.kitchen-mode .new-order-alert{display:none!important}.kitchen-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.kitchen-number{font-size:30px;font-weight:800;margin-top:5px}.kitchen-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}.kitchen-actions .btn{min-height:46px;padding:8px 4px}.kitchen-progress{height:10px;background:#ece4da;border-radius:10px;overflow:hidden;margin-top:12px}.kitchen-progress i{display:block;background:var(--green);height:100%}.kitchen-manual{display:flex;gap:8px;margin-top:10px}.kitchen-manual input{min-width:0;flex:1;border:1px solid var(--line);border-radius:11px;padding:12px}.kitchen-card{margin-bottom:12px}.kitchen-card h2{margin:0 0 16px;font-size:21px}.kitchen-correct{margin-top:10px;width:100%}.kitchen-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.kitchen-mode .topbar-left{display:block}.kitchen-mode .content{padding-top:18px}@media(max-width:430px){.kitchen-actions{gap:5px}.kitchen-actions .btn{font-size:12px}.kitchen-number{font-size:25px}.kitchen-grid{gap:7px}.kitchen-mode .content{padding:12px}}
   </style>
 </head>
 <body>
@@ -67,6 +68,7 @@
       <div class="nav-label">Vận hành</div>
       <button class="nav-btn active" data-section="dashboard"><span class="nav-ic">▦</span>Tổng quan <span class="new-order-badge" id="newOrderBadge">0</span></button>
       <button class="nav-btn" data-section="neworder"><span class="nav-ic">🛒</span>Tạo đơn mới</button>
+      <button class="nav-btn" data-section="kitchen"><span class="nav-ic">🔥</span>Bếp – Chế biến</button>
       <button class="nav-btn" data-section="expenses"><span class="nav-ic">↘</span>Ghi nhận chi phí</button>
       <button class="nav-btn" data-section="customers"><span class="nav-ic">♥</span>Quản lý khách hàng</button>
       <div class="nav-label">Thiết lập</div>
@@ -89,6 +91,7 @@
       <div class="content">
         <section class="section active" id="dashboard"></section>
         <section class="section" id="neworder"></section>
+        <section class="section" id="kitchen"></section>
         <section class="section" id="expenses"></section>
         <section class="section" id="customers"></section>
         <section class="section" id="staff"></section>
@@ -104,7 +107,7 @@
   <div class="modal-bg" id="dishModal"><div class="modal"><div class="modal-top"><b id="dishTitle">Thêm món ăn</b><button class="close" type="button" onclick="closeDishEditor()">×</button></div><form class="modal-body" onsubmit="saveDishEditor(event)"><div class="form-grid"><div class="field full"><label>Tên món</label><input id="dishName" required></div><div class="field"><label>Nhóm mặt hàng</label><input id="dishCategory" required></div><div class="field"><label>Giá bán (VNĐ)</label><input id="dishPrice" type="number" min="0" step="1" required></div><div class="field full"><label>Ảnh món ăn (không bắt buộc)</label><input id="dishFile" type="file" accept="image/jpeg,image/png,image/webp" onchange="chooseDishImage(event)"><div class="help">Chọn ảnh từ điện thoại hoặc máy tính. Ảnh tự nén để tiết kiệm dung lượng.</div></div><div class="field full"><img id="dishPreview" class="hidden" alt="Ảnh xem trước"><button class="btn ghost sm" id="dishRemove" type="button" onclick="removeDishImage()">Xóa ảnh</button><div class="help" id="dishMessage" aria-live="polite"></div></div></div><div class="modal-actions"><button type="button" class="btn ghost" onclick="closeDishEditor()">Hủy</button><button type="submit" class="btn primary" id="dishSave">Lưu món</button></div></form></div></div>
   <script>
   'use strict';
-  const STORAGE_KEY='nemNuongDungHien_v4';
+  const STORAGE_KEY='oanhgrill_v1';
   const PRODUCTS=[
     ['nem-lui','Nem lụi Nha Trang','Đồ ăn',40000],['pho-tron','Phở trộn nem nướng','Đồ ăn',45000],['muc-nho','Mực nướng nhỏ','Đồ ăn',110000],['muc-to','Mực nướng to','Đồ ăn',200000],['ca-bo','Cá bò','Đồ ăn',15000],['ca-chi','Cá chỉ (6 con)','Đồ ăn',30000],['thit-xien','Thịt xiên nướng','Đồ ăn',12000],['nem-nuong','Nem nướng','Đồ ăn',7000],['nem-ran','Nem rán','Đồ ăn',7000],['mia-nuong','Mía nướng','Đồ ăn',30000],['ga-vien','Gà viên','Đồ ăn',30000],['ga-vien-pm','Gà viên + phô mai','Đồ ăn',35000],['khoai-tay','Khoai tây','Đồ ăn',45000],['khoai-tay-top','Khoai tây + topping','Đồ ăn',50000],['khoai-lang','Khoai lang','Đồ ăn',45000],['khoai-lang-top','Khoai lang + topping','Đồ ăn',50000],['banh-bao','Bánh bao chiên chấm sữa','Đồ ăn',30000],['xuc-xich','Xúc xích','Đồ ăn',10000],
     ['xoai','Xoài','Hoa quả',25000],['cu-dau','Củ đậu','Hoa quả',25000],['dua-chuot','Dưa chuột','Hoa quả',20000],['dia-mix','Đĩa hoa quả mix','Hoa quả',30000],
@@ -120,7 +123,7 @@
   function normalizeTable(v){const raw=String(v||'').trim().toUpperCase();if(!raw)return '';const m=raw.match(/(?:BÀN\s*|BAN\s*|B)?0*(\d{1,2})$/i);return m?'B'+String(Number(m[1])).padStart(2,'0'):raw}
   function activeTableOrder(table){const t=normalizeTable(table);return state.orders.filter(o=>normalizeTable(o.tableAddress)===t&&o.status==='Chưa thanh toán'&&o.tableSessionActive!==false).sort((a,b)=>Number(b.id)-Number(a.id))[0]||null}
 
-  function loadState(){try{const raw=localStorage.getItem(STORAGE_KEY)||localStorage.getItem('nemNuongDungHien_v3')||localStorage.getItem('nemNuongDungHien_v2');if(!raw)return defaultState();const data=JSON.parse(raw),base=defaultState();delete data.users;return{...base,...data,products:Array.isArray(data.products)?data.products:base.products,employees:Array.isArray(data.employees)&&data.employees.length?data.employees:base.employees,customers:Array.isArray(data.customers)?data.customers:[]};}catch(e){console.error(e);return defaultState();}}
+  function loadState(){try{const raw=localStorage.getItem(STORAGE_KEY);if(!raw)return defaultState();const data=JSON.parse(raw),base=defaultState();delete data.users;return{...base,...data,products:Array.isArray(data.products)?data.products:base.products,employees:Array.isArray(data.employees)&&data.employees.length?data.employees:base.employees,customers:Array.isArray(data.customers)?data.customers:[]};}catch(e){console.error(e);return defaultState();}}
   function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));if(window.firebaseSaveState)window.firebaseSaveState(state).catch(e=>console.error('Firebase save:',e));}
   window.getAppStateForFirebase=()=>JSON.parse(JSON.stringify(state));
   window.markFirebaseReady=()=>{firebaseRemoteReady=true;if(customerMode&&activeSection==='neworder')renderNewOrder()};
@@ -154,10 +157,10 @@
   function viewRows(rows=calculateRows()){const f=selectedFilters();return rows.filter(r=>(f.category==='all'||r.product.category===f.category)&&(f.productId==='all'||r.product.id===f.productId))}
   function totals(){const rows=viewRows();return{revenue:rows.reduce((s,r)=>s+r.revenue,0),inputCost:rows.reduce((s,r)=>s+r.inputCost,0),otherExpense:rows.reduce((s,r)=>s+r.otherExpense,0),profit:rows.reduce((s,r)=>s+r.profit,0),qty:rows.reduce((s,r)=>s+r.qty,0)}}
 
-  const PAGES={dashboard:['Tổng quan cửa hàng','Doanh thu, chi phí, lợi nhuận và đơn hàng'],neworder:['Tạo đơn mới','Ghi nhận khách hàng và nhân viên nhập đơn'],expenses:['Ghi nhận chi phí','Gắn chi phí với nhóm hàng hoặc từng mặt hàng'],customers:['Quản lý khách hàng','Lưu thông tin khách hàng thân thiết'],staff:['Quản lý nhân viên','Thêm hoặc ngừng sử dụng nhân viên nhập đơn'],settings:['Cấu hình & dữ liệu','Giá bán, cost thực tế và sao lưu']};
-  function isShopMode(){return !customerMode}
-  function requireShopMode(){return !customerMode}
-  function go(id){if(customerMode&&id!=='neworder')return;activeSection=id;document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.nav-btn').forEach(x=>x.classList.toggle('active',x.dataset.section===id));document.getElementById('pageTitle').textContent=PAGES[id][0];document.getElementById('pageSub').textContent=PAGES[id][1];document.getElementById('sidebar').classList.remove('open');render()}
+  const PAGES={kitchen:['Bếp – Chế biến','Tổng hợp món cần làm và tiến độ theo bàn'],dashboard:['Tổng quan cửa hàng','Doanh thu, chi phí, lợi nhuận và đơn hàng'],neworder:['Tạo đơn mới','Ghi nhận khách hàng và nhân viên nhập đơn'],expenses:['Ghi nhận chi phí','Gắn chi phí với nhóm hàng hoặc từng mặt hàng'],customers:['Quản lý khách hàng','Lưu thông tin khách hàng thân thiết'],staff:['Quản lý nhân viên','Thêm hoặc ngừng sử dụng nhân viên nhập đơn'],settings:['Cấu hình & dữ liệu','Giá bán, cost thực tế và sao lưu']};
+  function isShopMode(){return !customerMode&&!kitchenMode}
+  function requireShopMode(){return !customerMode&&!kitchenMode}
+  function go(id){if(customerMode&&id!=='neworder'||kitchenMode&&id!=='kitchen')return;activeSection=id;document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.nav-btn').forEach(x=>x.classList.toggle('active',x.dataset.section===id));document.getElementById('pageTitle').textContent=PAGES[id][0];document.getElementById('pageSub').textContent=PAGES[id][1];document.getElementById('sidebar').classList.remove('open');render()}
   document.querySelectorAll('.nav-btn').forEach(b=>b.addEventListener('click',()=>go(b.dataset.section)));
   document.getElementById('mobileMenu').onclick=()=>document.getElementById('sidebar').classList.toggle('open');
 
@@ -382,26 +385,66 @@
   function resetData(){if(!requireShopMode())return;if(confirm('Xóa toàn bộ đơn hàng, chi phí, khách hàng, danh sách nhân viên và cấu hình? Thao tác này không thể hoàn tác.')){state=defaultState();cart={};save();initFilters();toast('Đã đặt lại toàn bộ dữ liệu');go('dashboard')}}
   Object.assign(window,{saveProductConfig,addProduct,deleteProduct,copyCustomerLink,renderQrLibrary,copyQrLink,openQrLink,printQr,printAllQr,addEmployee,deleteEmployee,exportBackup,importBackup,resetData});
 
-  function render(){if(activeSection==='dashboard')renderDashboard();if(activeSection==='neworder')renderNewOrder();if(activeSection==='expenses')renderExpenses();if(activeSection==='customers')renderCustomers();if(activeSection==='staff')renderStaff();if(activeSection==='settings')renderSettings()}
+  let kitchenData={done:{},adjustments:[]}, kitchenTab='summary', kitchenDate='', kitchenBusy=false, kitchenOnline=false;
+  window.applyKitchenData=d=>{kitchenData=d&&typeof d==='object'?d:{done:{},adjustments:[]};kitchenOnline=true};
+  function kitchenLines(orders,date,done){
+    const rows=[];for(const o of (orders||[]).filter(o=>o.date===date).sort((a,b)=>Number(a.id)-Number(b.id))){
+      const grouped=new Map();for(const i of o.items||[]){const id=String(i.productId);const prev=grouped.get(id);if(prev)prev.qty+=Math.max(0,Number(i.qty)||0);else grouped.set(id,{id,name:i.name||id,category:i.category||'',qty:Math.max(0,Number(i.qty)||0)});}
+      for(const i of grouped.values()){const key=String(o.id)+'|'+i.id;rows.push({...i,key,order:o,done:Math.min(i.qty,Math.max(0,Number(done?.[key])||0))})}
+    }return rows;
+  }
+  function kitchenPlan(payload,data,date,id,kind,n){
+    const rows=kitchenLines(payload.orders,date,data.done).filter(r=>r.id===id),total=rows.reduce((a,r)=>a+r.qty,0),before=rows.reduce((a,r)=>a+r.done,0);
+    const target=kind==='set'?n:kind==='all'?total:before+n;
+    if(!rows.length||!Number.isSafeInteger(target)||target<0||target>total)throw Error('Số lượng không hợp lệ hoặc đơn hàng đã thay đổi.');
+    const done={...(data.done||{})};let delta=target-before;
+    for(const r of (delta<0?[...rows].reverse():rows)){const step=delta<0?-Math.min(-delta,r.done):Math.min(delta,r.qty-r.done);done[r.key]=r.done+step;delta-=step;if(!delta)break;}
+    const adjustments=[...(data.adjustments||[])];if(kind==='set')adjustments.push({date,productId:id,name:rows[0].name,before,after:target,at:new Date().toISOString()});
+    return {done,adjustments:adjustments.slice(-200)};
+  }
+  async function kitchenChange(id,kind,n){
+    if(customerMode||kitchenBusy)return;if(!kitchenOnline||!window.firebaseKitchenUpdate)return toast('Chưa kết nối Firebase – không thể cập nhật bếp');
+    kitchenBusy=true;try{await window.firebaseKitchenUpdate(kitchenDate||today(),id,kind,n);const c=[...document.querySelectorAll('[data-kitchen-id]')].find(c=>c.dataset.kitchenId===id);if(c){c.querySelector('.kitchen-input').value='';c.querySelector('details').open=false}toast('Đã cập nhật chế biến')}catch(e){toast(e.message||'Không lưu được tiến độ');console.error(e)}finally{kitchenBusy=false;renderKitchen()}
+  }
+  function kitchenAction(el,kind,n){const card=el.closest('[data-kitchen-id]');const id=card.dataset.kitchenId;if(kind==='manual'||kind==='set'){const field=card.querySelector(kind==='manual'?'.kitchen-input':'.kitchen-edit');if(!field||field.value.trim()==='')return toast('Nhập số lượng');n=Number(field.value);if(!Number.isSafeInteger(n)||n<0||(kind==='manual'&&n===0))return toast('Số lượng không hợp lệ');if(kind==='set'&&!confirm('Lưu tổng số lượng đã làm = '+n+'?'))return;}kitchenChange(id,kind==='manual'?'add':kind,n)}
+  function renderKitchen(){
+    const el=document.getElementById('kitchen');if(!el)return;
+    const drafts=new Map([...el.querySelectorAll('[data-kitchen-id]')].map(c=>[c.dataset.kitchenId,{input:c.querySelector('.kitchen-input')?.value||'',edit:c.querySelector('.kitchen-edit')?.value||'',open:c.querySelector('details')?.open||false}]));
+    const focused=document.activeElement,focusCard=focused?.closest?.('[data-kitchen-id]')?.dataset.kitchenId,focusClass=focused?.classList?.contains('kitchen-edit')?'kitchen-edit':focused?.classList?.contains('kitchen-input')?'kitchen-input':null;
+    const date=kitchenDate||today(),rows=kitchenLines(state.orders,date,kitchenData.done),groups=new Map(),orders=new Map();
+    for(const r of rows){if(!groups.has(r.id))groups.set(r.id,{id:r.id,name:r.name,qty:0,done:0});const g=groups.get(r.id);g.qty+=r.qty;g.done+=r.done;if(!orders.has(r.order.id))orders.set(r.order.id,[]);orders.get(r.order.id).push(r)}
+    const all=[...groups.values()].sort((a,b)=>Number(a.qty===a.done)-Number(b.qty===b.done)||b.qty-b.done-(a.qty-a.done));const pending=rows.reduce((a,r)=>a+r.qty-r.done,0),waiting=[...orders.values()].filter(a=>a.some(r=>r.qty>r.done)).length;
+    el.innerHTML=heading('Vận hành bếp','🔥 Bếp – Chế biến',kitchenMode?'':`<button class="btn ghost" onclick="copyKitchenLink()">Sao chép link bếp</button>`)+`<div class="kitchen-tabs"><button class="btn ${kitchenTab==='summary'?'primary':'ghost'}" onclick="setKitchenTab('summary')">Tổng hợp món</button><button class="btn ${kitchenTab==='tables'?'primary':'ghost'}" onclick="setKitchenTab('tables')">Chi tiết theo bàn</button><button class="btn ${kitchenTab==='history'?'primary':'ghost'}" onclick="setKitchenTab('history')">Lịch sử điều chỉnh</button><input type="date" aria-label="Ngày chế biến" value="${esc(date)}" onchange="setKitchenDate(this.value)"></div><div class="${kitchenOnline?'table-lock':'notice'}">${kitchenOnline?'Đã nhận dữ liệu Firebase':'Chưa kết nối Firebase – số liệu tạm trên máy, chưa thể cập nhật'}</div><div class="card kitchen-card kitchen-grid"><div><div class="muted small">Tổng đơn khách đặt</div><div class="kitchen-number">${orders.size}</div></div><div><div class="muted small">Đơn còn thiếu món</div><div class="kitchen-number negative">${waiting}</div></div><div><div class="muted small">Còn phải làm (tổng SL)</div><div class="kitchen-number negative">${pending}</div></div></div>`;
+    if(kitchenTab==='summary')el.innerHTML+=all.map(g=>{const left=g.qty-g.done,d=drafts.get(g.id)||{},disabled=!kitchenOnline||kitchenBusy;return `<div class="card kitchen-card" data-kitchen-id="${esc(g.id)}"><h2>${esc(g.name)}</h2><div class="kitchen-grid"><div><div class="muted">Khách đặt</div><div class="kitchen-number">${g.qty}</div></div><div><div class="muted">Đã làm</div><div class="kitchen-number positive">${g.done}</div></div><div><div class="muted">Còn thiếu</div><div class="kitchen-number ${left?'negative':'positive'}">${left}</div></div></div><div class="kitchen-progress"><i style="width:${g.qty?g.done/g.qty*100:0}%"></i></div><div class="kitchen-actions">${[1,5,10].map(n=>`<button class="btn ghost" ${disabled||left<n?'disabled':''} onclick="kitchenAction(this,'add',${n})">Xong ${n}</button>`).join('')}<button class="btn green" ${disabled||!left?'disabled':''} onclick="kitchenAction(this,'all')">Xong hết</button></div><div class="kitchen-manual"><input class="kitchen-input" type="number" min="1" max="${left}" step="1" inputmode="numeric" placeholder="Số lượng vừa làm xong" value="${esc(d.input||'')}" ${disabled||!left?'disabled':''}><button class="btn primary" ${disabled||!left?'disabled':''} onclick="kitchenAction(this,'manual')">Xác nhận</button></div><details ${d.open?'open':''}><summary class="btn ghost kitchen-correct">✎ Điều chỉnh số lượng đã làm</summary><div class="help">Nhập lại tổng số lượng đã chế biến thực tế (0 – ${g.qty}), không phải số lượng cộng thêm.</div><div class="kitchen-manual"><input class="kitchen-edit" type="number" min="0" max="${g.qty}" step="1" inputmode="numeric" value="${esc(d.open?d.edit:String(g.done))}"><button class="btn primary" ${disabled?'disabled':''} onclick="kitchenAction(this,'set')">Lưu điều chỉnh</button></div></details></div>`}).join('')||'<div class="card empty">Chưa có món đặt trong ngày này.</div>';
+    if(kitchenTab==='tables')el.innerHTML+=[...orders.values()].sort((a,b)=>Number(a.every(r=>r.done===r.qty))-Number(b.every(r=>r.done===r.qty))).map(a=>`<div class="card kitchen-card"><h2>${esc(normalizeTable(a[0].order.tableAddress)||a[0].order.orderType||'Đơn khách')} · ${esc(a[0].order.code||'')}</h2><div class="small muted">${esc(a[0].order.time||'')}</div><div class="scroller"><table><thead><tr><th>Món</th><th>Đặt</th><th>Đã làm</th><th>Còn thiếu</th></tr></thead><tbody>${a.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.qty}</td><td>${r.done}</td><td class="${r.qty>r.done?'negative':'positive'} strong">${r.qty-r.done}</td></tr>`).join('')}</tbody></table></div>${a[0].order.note?`<div class="notice" style="margin-top:10px">Ghi chú: ${esc(a[0].order.note)}</div>`:''}</div>`).join('')||'<div class="card empty">Chưa có đơn.</div>';
+    if(kitchenTab==='history')el.innerHTML+=`<div class="card scroller"><table><thead><tr><th>Thời gian</th><th>Món</th><th>Trước</th><th>Sau</th></tr></thead><tbody>${(kitchenData.adjustments||[]).filter(a=>a.date===date).slice().reverse().map(a=>`<tr><td>${esc(new Date(a.at).toLocaleString('vi-VN'))}</td><td>${esc(a.name)}</td><td>${a.before}</td><td>${a.after}</td></tr>`).join('')||'<tr><td colspan="4">Chưa có điều chỉnh</td></tr>'}</tbody></table></div>`;
+    if(focusCard&&focusClass){const c=[...el.querySelectorAll('[data-kitchen-id]')].find(c=>c.dataset.kitchenId===focusCard);c?.querySelector('.'+focusClass)?.focus()}
+  }
+  function setKitchenTab(t){kitchenTab=t;renderKitchen()}
+  function setKitchenDate(d){kitchenDate=d||today();renderKitchen()}
+  function copyKitchenLink(){const u=new URL(location.href);u.search='?mode=kitchen';u.hash='';navigator.clipboard.writeText(u.href).then(()=>toast('Đã sao chép link bếp')).catch(()=>prompt('Link bếp',u.href))}
+  Object.assign(window,{kitchenAction,setKitchenTab,setKitchenDate,copyKitchenLink,kitchenPlan});
+  function render(){if(activeSection==='kitchen')renderKitchen();if(activeSection==='dashboard')renderDashboard();if(activeSection==='neworder')renderNewOrder();if(activeSection==='expenses')renderExpenses();if(activeSection==='customers')renderCustomers();if(activeSection==='staff')renderStaff();if(activeSection==='settings')renderSettings()}
   document.getElementById('receiptModal').addEventListener('click',e=>{if(e.target.id==='receiptModal')closeReceipt()});
-  const customerMode=URL_PARAMS.get('customer')==='1';
+  const kitchenMode=URL_PARAMS.get('mode')==='kitchen';
+  const customerMode=!kitchenMode&&(URL_PARAMS.get('customer')==='1'||URL_PARAMS.get('mode')==='customer');
   initFilters();
-  if(customerMode){document.body.classList.add('customer-mode');document.getElementById('sidebar').classList.add('hidden');document.getElementById('mobileMenu').classList.add('hidden');document.querySelector('.main').style.marginLeft='0';document.querySelector('.main').style.width='100%';document.querySelectorAll('.filters>select,.filters>input').forEach(x=>x.classList.add('hidden'));go('neworder');document.getElementById('pageTitle').textContent='Gọi món';document.getElementById('pageSub').textContent='Chọn món và gửi yêu cầu tới quán'}else go('dashboard');
+  if(customerMode){document.body.classList.add('customer-mode');document.getElementById('sidebar').classList.add('hidden');document.getElementById('mobileMenu').classList.add('hidden');document.querySelector('.main').style.marginLeft='0';document.querySelector('.main').style.width='100%';document.querySelectorAll('.filters>select,.filters>input').forEach(x=>x.classList.add('hidden'));go('neworder');document.getElementById('pageTitle').textContent='Gọi món';document.getElementById('pageSub').textContent='Chọn món và gửi yêu cầu tới quán'}else if(kitchenMode){document.body.classList.add('kitchen-mode');document.getElementById('sidebar').classList.add('hidden');document.getElementById('mobileMenu').classList.add('hidden');go('kitchen')}else go('dashboard');
   </script>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyCKE6w1S3h2XO15WhMBKD5Y0anBYFJNnyQ",
-      authDomain: "nem-nuong-dh.firebaseapp.com",
-      projectId: "nem-nuong-dh",
-      storageBucket: "nem-nuong-dh.firebasestorage.app",
-      messagingSenderId: "878950464315",
-      appId: "1:878950464315:web:78d4278e6a5aa64fcb951e",
-      measurementId: "G-DD4N62ELLQ"
+      apiKey: "AIzaSyDJoCR8WI82rBZWQ-md1bxR4TWLykX2Rgk",
+      authDomain: "oanhgrill.firebaseapp.com",
+      projectId: "oanhgrill",
+      storageBucket: "oanhgrill.firebasestorage.app",
+      messagingSenderId: "422064736237",
+      appId: "1:422064736237:web:4208caf901b8f0bbc09e4",
+      measurementId: "G-4R3MCEZ4CD"
     };
 
     try {
@@ -411,27 +454,34 @@
       await signInAnonymously(auth);
       const sharedRef = doc(db, "restaurant", "sharedState");
       let applyingRemote = false;
+      let lastPayload = null;
       let saveTimer = null;
 
       window.firebaseSaveState = async (data) => {
         if (applyingRemote) return;
-        await setDoc(sharedRef, { payload: JSON.parse(JSON.stringify(data)), updatedAt: serverTimestamp() });
+        await setDoc(sharedRef, { payload: JSON.parse(JSON.stringify(data)), updatedAt: serverTimestamp() }, {merge:true});
       };
+      window.firebaseKitchenUpdate=async(date,id,kind,n)=>{await runTransaction(db,async tx=>{const snap=await tx.get(sharedRef);if(!snap.exists())throw Error("Chưa có dữ liệu trên Firebase");const d=snap.data();const next=window.kitchenPlan(d.payload,d.kitchen||{},date,id,kind,n);tx.update(sharedRef,{kitchen:next});});};
 
       const first = await getDoc(sharedRef);
       if (first.exists() && first.data().payload) {
         applyingRemote = true;
+        window.applyKitchenData(first.data().kitchen);
         window.applyFirebaseState(first.data().payload);
+        lastPayload=JSON.stringify(first.data().payload);
         applyingRemote = false;
       } else {
-        await setDoc(sharedRef, { payload: window.getAppStateForFirebase(), updatedAt: serverTimestamp() });
+        await setDoc(sharedRef, { payload: window.getAppStateForFirebase(), updatedAt: serverTimestamp() }, {merge:true});
+        window.applyKitchenData(null);
       }
       if(window.markFirebaseReady)window.markFirebaseReady();
 
       onSnapshot(sharedRef, snap => {
         if (!snap.exists() || !snap.data().payload) return;
         applyingRemote = true;
-        window.applyFirebaseState(snap.data().payload);
+        window.applyKitchenData(snap.data().kitchen);
+        const serialized=JSON.stringify(snap.data().payload);
+        if(serialized!==lastPayload){lastPayload=serialized;window.applyFirebaseState(snap.data().payload)}else if(activeSection==='kitchen')renderKitchen();
         applyingRemote = false;
       }, err => console.error("Firebase realtime sync:", err));
 
