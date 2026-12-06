@@ -121,16 +121,17 @@
   const URL_PARAMS=new URLSearchParams(location.search);
   const customerTableParam=(URL_PARAMS.get('table')||'').trim().toUpperCase();
   let customerTableChoice=null; // null=chưa chọn khi bàn có phiên mở; 'add'=gọi thêm; 'new'=khách mới
-  let firebaseRemoteReady=false;
+  let firebaseRemoteReady=false, orderSaving=false;
+  const newRequestId=()=>crypto.randomUUID();
   function normalizeTable(v){const raw=String(v||'').trim().toUpperCase();if(!raw)return '';const m=raw.match(/(?:BÀN\s*|BAN\s*|B)?0*(\d{1,2})$/i);return m?'B'+String(Number(m[1])).padStart(2,'0'):raw}
   function activeTableOrder(table){const t=normalizeTable(table);return state.orders.filter(o=>normalizeTable(o.tableAddress)===t&&o.status==='Chưa thanh toán'&&o.tableSessionActive!==false).sort((a,b)=>Number(b.id)-Number(a.id))[0]||null}
 
   function loadState(){try{const raw=localStorage.getItem(STORAGE_KEY);if(!raw)return defaultState();const data=JSON.parse(raw),base=defaultState();delete data.users;return{...base,...data,products:Array.isArray(data.products)?data.products:base.products,employees:Array.isArray(data.employees)&&data.employees.length?data.employees:base.employees,customers:Array.isArray(data.customers)?data.customers:[]};}catch(e){console.error(e);return defaultState();}}
-  function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));if(window.firebaseSaveState)window.firebaseSaveState(state).catch(e=>console.error('Firebase save:',e));}
+  function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));if(window.firebaseSaveState)window.firebaseSaveState(state).catch(e=>{console.error('Firebase save:',e);alert('Chưa lưu thay đổi lên Firebase: '+e.message+' — tải lại trang để đối chiếu.');});}
   window.getAppStateForFirebase=()=>JSON.parse(JSON.stringify(state));
   window.markFirebaseReady=()=>{firebaseRemoteReady=true;if(customerMode&&activeSection==='neworder')renderNewOrder()};
   let firebaseBaselineReady=false,knownRemoteOrderIds=new Set(),knownRemoteAddAt=new Map(),unreadQrOrders=[];
-  window.applyFirebaseState=data=>{if(!data||typeof data!=='object')return;data={...data};delete data.users;firebaseRemoteReady=true;const incomingOrders=Array.isArray(data.orders)?data.orders:[];if(firebaseBaselineReady&&!customerMode){const fresh=incomingOrders.filter(o=>!knownRemoteOrderIds.has(String(o.id))&&o.employee==='Khách tự đặt');fresh.slice().reverse().forEach(queueNewQrOrder);const adds=incomingOrders.filter(o=>knownRemoteOrderIds.has(String(o.id))&&o.employee==='Khách tự đặt'&&o.lastAddedAt&&knownRemoteAddAt.get(String(o.id))!==o.lastAddedAt);adds.slice().reverse().forEach(o=>queueNewQrOrder({...o,_qrAction:'add',items:o.lastAddedItems||[]}))}knownRemoteOrderIds=new Set(incomingOrders.map(o=>String(o.id)));knownRemoteAddAt=new Map(incomingOrders.filter(o=>o.lastAddedAt).map(o=>[String(o.id),o.lastAddedAt]));firebaseBaselineReady=true;const base=defaultState();state={...base,...data,products:Array.isArray(data.products)?data.products:base.products,employees:Array.isArray(data.employees)&&data.employees.length?data.employees:base.employees,customers:Array.isArray(data.customers)?data.customers:[],orders:incomingOrders,expenses:Array.isArray(data.expenses)?data.expenses:[]};localStorage.setItem(STORAGE_KEY,JSON.stringify(state));initFilters();if(!(activeSection==='settings'&&(menuDraftOrder||menuConfigBusy||menuDrag)))render();};
+  window.applyFirebaseState=data=>{if(!data||typeof data!=='object')return;data={...data};delete data.users;firebaseRemoteReady=true;const incomingOrders=Array.isArray(data.orders)?data.orders:[];if(firebaseBaselineReady&&!customerMode){const fresh=incomingOrders.filter(o=>!knownRemoteOrderIds.has(String(o.id))&&o.employee==='Khách tự đặt');fresh.slice().reverse().forEach(queueNewQrOrder);const adds=incomingOrders.filter(o=>knownRemoteOrderIds.has(String(o.id))&&o.lastAddedAt&&knownRemoteAddAt.get(String(o.id))!==o.lastAddedAt);adds.slice().reverse().forEach(o=>queueNewQrOrder({...o,_qrAction:'add',items:o.lastAddedItems||[]}))}knownRemoteOrderIds=new Set(incomingOrders.map(o=>String(o.id)));knownRemoteAddAt=new Map(incomingOrders.filter(o=>o.lastAddedAt).map(o=>[String(o.id),o.lastAddedAt]));firebaseBaselineReady=true;const base=defaultState();state={...base,...data,products:Array.isArray(data.products)?data.products:base.products,employees:Array.isArray(data.employees)&&data.employees.length?data.employees:base.employees,customers:Array.isArray(data.customers)?data.customers:[],orders:incomingOrders,expenses:Array.isArray(data.expenses)?data.expenses:[]};localStorage.setItem(STORAGE_KEY,JSON.stringify(state));initFilters();if(!(activeSection==='settings'&&(menuDraftOrder||menuConfigBusy||menuDrag)))render();};
   const money=n=>new Intl.NumberFormat('vi-VN').format(Math.round(Number(n)||0))+' đ';
   const num=n=>new Intl.NumberFormat('vi-VN').format(Math.round(Number(n)||0));
   const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -240,6 +241,8 @@
 
   function fillCustomer(id){const c=state.customers.find(x=>String(x.id)===String(id));document.getElementById('customerName').value=c?.name||'';document.getElementById('customerPhone').value=c?.phone||'';document.getElementById('customerAddress').value=c?.address||'';captureOrderDraft()}
   function createOrder(){
+    if(orderSaving||pendingOrder)return;
+    if(!firebaseRemoteReady)return toast("Chưa kết nối máy chủ. Vui lòng thử lại.");
     captureOrderDraft();
     if(customerMode&&customerTableParam&&!firebaseRemoteReady)return toast('Hệ thống đang kiểm tra đơn của bàn. Vui lòng chờ một chút');
     if(customerMode&&customerTableParam&&activeTableOrder(customerTableParam)&&!customerTableChoice)return toast('Hãy chọn “Gọi thêm món” hoặc “Tôi là khách mới” trước khi đặt món');
@@ -248,42 +251,23 @@
     const d=orderDraft.date||today(),stamp=d.replaceAll('-',''),code=existing?.code||('DH-'+stamp+'-'+String(state.sequence).padStart(4,'0'));
     const tableOpenForAdd=customerMode&&customerTableParam&&customerTableChoice==='add'?activeTableOrder(customerTableParam):null;
     const customerName=tableOpenForAdd?(tableOpenForAdd.customerName||'Khách lẻ'):((orderDraft.customerName||'').trim()||'Khách lẻ'),customerPhone=tableOpenForAdd?(tableOpenForAdd.customerPhone||''):(orderDraft.customerPhone||'').trim(),customerAddress=tableOpenForAdd?(tableOpenForAdd.customerAddress||''):(orderDraft.customerAddress||'').trim();
-    pendingOrder={id:existing?.id||Date.now(),code,date:d,time:existing?.time||new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}),employee:emp,customerName,customerPhone,customerAddress,orderType:(customerMode&&customerTableParam)?'Tại quán':(orderDraft.orderType||'Tại quán'),tableAddress:(customerMode&&customerTableParam)?normalizeTable(customerTableParam):(orderDraft.tableAddress||'').trim(),payment:customerMode?'Thanh toán tại quán':(orderDraft.payment||'Tiền mặt'),status:customerMode?'Chưa thanh toán':(orderDraft.status||'Đã thanh toán'),note:(orderDraft.note||'').trim(),items,total:items.reduce((s,i)=>s+i.qty*i.price,0),tableSessionActive:customerMode&&customerTableParam?true:undefined,_customerTableAction:customerMode&&customerTableParam?(customerTableChoice||'new'):null,_saveCustomer:orderDraft.saveCustomer!==false};
+    pendingOrder={_requestId:newRequestId(),_targetId:(customerMode&&customerTableParam?activeTableOrder(customerTableParam)?.id:null)||null,id:existing?.id||Date.now(),code,date:d,time:existing?.time||new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}),employee:emp,customerName,customerPhone,customerAddress,orderType:(customerMode&&customerTableParam)?'Tại quán':(orderDraft.orderType||'Tại quán'),tableAddress:(customerMode&&customerTableParam)?normalizeTable(customerTableParam):(orderDraft.tableAddress||'').trim(),payment:customerMode?'Thanh toán tại quán':(orderDraft.payment||'Tiền mặt'),status:customerMode?'Chưa thanh toán':(orderDraft.status||'Đã thanh toán'),note:(orderDraft.note||'').trim(),items,total:items.reduce((s,i)=>s+i.qty*i.price,0),tableSessionActive:customerMode&&customerTableParam?true:undefined,_customerTableAction:customerMode&&customerTableParam?(customerTableChoice||'new'):null,_saveCustomer:orderDraft.saveCustomer!==false};
     showReceipt(pendingOrder,'preview');
   }
   async function savePendingOrder(){
-    if(!pendingOrder)return;
-    const action=pendingOrder._customerTableAction,table=normalizeTable(pendingOrder.tableAddress);
-    const order={...pendingOrder};delete order._saveCustomer;delete order._customerTableAction;
-    if(customerMode){order.status='Chưa thanh toán';order.employee='Khách tự đặt';order.payment='Thanh toán tại quán'}
-    let savedOrder=order,isAdd=false;
-    if(customerMode&&customerTableParam&&action==='add'){
-      const open=activeTableOrder(table);
-      if(open){
-        isAdd=true;
-        const addedItems=order.items.map(i=>({...i}));
-        open.items=[...(open.items||[])];
-        addedItems.forEach(i=>{const ex=open.items.find(x=>x.productId===i.productId&&Number(x.price)===Number(i.price));if(ex)ex.qty+=i.qty;else open.items.push(i)});
-        open.total=(open.items||[]).reduce((sum,i)=>sum+Number(i.qty||0)*Number(i.price||0),0);
-        open.note=[open.note,order.note?`Gọi thêm ${new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})}: ${order.note}`:''].filter(Boolean).join(' | ');
-        open.tableSessionActive=true;
-        open.lastAddedAt=new Date().toISOString();
-        open.lastAddedItems=addedItems;
-        savedOrder=open;
-      }
-    }
-    if(!isAdd){
-      if(customerMode&&customerTableParam&&action==='new'){const previous=activeTableOrder(table);if(previous&&String(previous.id)!==String(order.id)){previous.tableSessionActive=false;previous.tableSessionClosedReason='Khách mới vào bàn khi đơn cũ chưa thanh toán'}}
-      if(editingOrderId){const i=state.orders.findIndex(o=>o.id===editingOrderId);if(i>=0)state.orders[i]=order}
-      else{state.orders.unshift(order);state.sequence++}
-    }
-    if(pendingOrder._saveCustomer&&order.customerName!=='Khách lẻ'&&order.customerPhone)upsertCustomer(order.customerName,order.customerPhone,order.customerAddress);
-    const code=savedOrder.code,wasEdit=Boolean(editingOrderId);
-    localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
-    if(window.firebaseSaveState){try{await window.firebaseSaveState(state)}catch(e){console.error('Firebase save:',e);toast('Đã lưu trên máy nhưng chưa đồng bộ được với quán')}}
-    pendingOrder=null;editingOrderId=null;document.getElementById('receiptModal').classList.remove('show');resetOrderDraft();
-    if(customerMode){customerTableChoice='add';showCustomerSuccess(savedOrder,isAdd);return}
-    toast(wasEdit?'Đã cập nhật đơn '+code:'Đã lưu đơn '+code);go('dashboard')
+    if(!pendingOrder||orderSaving)return;
+    if(!firebaseRemoteReady||!window.firebaseCommitOrder)return toast('Chưa kết nối máy chủ. Vui lòng thử lại.');
+    orderSaving=true;
+    const buttons=[...document.querySelectorAll('#receiptModal button')];buttons.forEach(b=>b.disabled=true);
+    document.getElementById('receiptStatusText').textContent='Đang gửi đơn lên máy chủ — vui lòng chờ';
+    const request=JSON.parse(JSON.stringify(pendingOrder)),wasEdit=Boolean(editingOrderId);
+    try{
+      const result=await window.firebaseCommitOrder(request,wasEdit,customerMode);
+      pendingOrder=null;editingOrderId=null;document.getElementById('receiptModal').classList.remove('show');resetOrderDraft();
+      if(customerMode){customerTableChoice='add';showCustomerSuccess(result.order,result.isAdd);return}
+      toast((wasEdit?'Đã cập nhật đơn ':'Đã lưu đơn ')+result.order.code);go('dashboard');
+    }catch(e){console.error(e);document.getElementById('receiptStatusText').textContent='Chưa xác nhận lưu đơn. Giỏ hàng được giữ nguyên.';alert('Chưa xác nhận được đơn hàng: '+(e.message||'Lỗi kết nối')+'. Vui lòng bấm Lưu để thử lại cùng yêu cầu, không tạo đơn mới.');}
+    finally{orderSaving=false;buttons.forEach(b=>b.disabled=false);}
   }
   function showCustomerSuccess(order,isAdd=false){
     const code=order?.code||'',summary=customerOrderSummary(order);
@@ -302,9 +286,9 @@
     }
     go('neworder');
   }
-  function discardPendingOrder(){document.getElementById('receiptModal').classList.remove('show');resetOrderDraft();renderNewOrder();toast('Đã đóng và xóa nội dung đơn chưa lưu')}
+  function discardPendingOrder(){if(orderSaving)return;document.getElementById('receiptModal').classList.remove('show');resetOrderDraft();renderNewOrder();toast('Đã đóng và xóa nội dung đơn chưa lưu')}
   function showReceipt(o,mode='view'){lastOrder=o;const preview=mode==='preview';document.getElementById('receiptStatusText').textContent=preview?'Đơn chưa được lưu — kiểm tra trước khi xác nhận':'Đơn đã được lưu trong danh sách đơn hàng';document.getElementById('receiptBody').innerHTML=`<div class="success-badge">${preview?'◷ ĐƠN HÀNG CHƯA ĐƯỢC LƯU':'✓ ĐƠN HÀNG ĐÃ ĐƯỢC LƯU'}</div><div class="receipt"><div class="receipt-brand"><div class="eyebrow">Nem nướng</div><h2>DŨNG HIỀN</h2><div class="small muted">Ngon · Bổ · Rẻ</div></div><div class="receipt-line"></div><div class="receipt-info"><b>Mã đơn</b><span>${esc(o.code)}</span><b>Ngày giờ</b><span>${dateVN(o.date)} · ${esc(o.time)}</span><b>Khách hàng</b><span>${esc(o.customerName)} ${o.customerPhone?'· '+esc(o.customerPhone):''}</span>${o.customerAddress?`<b>Địa chỉ KH</b><span>${esc(o.customerAddress)}</span>`:''}<b>Loại đơn</b><span>${esc(o.orderType)} ${o.tableAddress?'· '+esc(o.tableAddress):''}</span><b>Nhân viên</b><span>${esc(o.employee)}</span><b>Thanh toán</b><span>${esc(o.payment)} · ${esc(o.status)}</span></div><div class="receipt-line"></div><table class="receipt-items"><thead><tr><th>Món</th><th class="right">SL</th><th class="right">Thành tiền</th></tr></thead><tbody>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td class="right">${i.qty}</td><td class="right">${money(i.qty*i.price)}</td></tr>`).join('')}</tbody></table><div class="receipt-line"></div><div class="receipt-total"><span>TỔNG CỘNG</span><span>${money(o.total)}</span></div>${o.note?`<p class="small"><b>Ghi chú:</b> ${esc(o.note)}</p>`:''}</div><div class="modal-actions">${preview?'<button class="btn ghost" onclick="discardPendingOrder()">Đóng</button><button class="btn primary" onclick="savePendingOrder()">✓ Lưu</button><button class="btn green" onclick="window.print()">🖨 In</button>':'<button class="btn ghost" onclick="closeReceipt()">Đóng</button><button class="btn green" onclick="window.print()">🖨 In</button>'}</div>`;document.getElementById('receiptModal').classList.add('show')}
-  function closeReceipt(){if(pendingOrder)return discardPendingOrder();document.getElementById('receiptModal').classList.remove('show')}
+  function closeReceipt(){if(orderSaving)return;if(pendingOrder)return discardPendingOrder();document.getElementById('receiptModal').classList.remove('show')}
   function editOrder(id){if(!requireShopMode())return;const o=state.orders.find(x=>x.id===id);if(!o)return;editingOrderId=o.id;pendingOrder=null;cart={};(o.items||[]).forEach(i=>cart[i.productId]=i.qty);orderDraft={date:o.date,employee:o.employee,customerName:o.customerName||'',customerPhone:o.customerPhone||'',customerAddress:o.customerAddress||'',orderType:o.orderType||'Tại quán',tableAddress:o.tableAddress||'',payment:o.payment||'Tiền mặt',status:o.status||'Chưa thanh toán',note:o.note||'',saveCustomer:false};go('neworder')}
   function deleteOrder(id){if(!requireShopMode())return;const o=state.orders.find(x=>x.id===id);if(o&&confirm('Xóa đơn '+o.code+'? Doanh thu và lợi nhuận sẽ được tính lại.')){state.orders=state.orders.filter(x=>x.id!==id);save();renderDashboard();toast('Đã xóa đơn hàng')}}
   Object.assign(window,{fillCustomer,closeReceipt,newCustomerOrder,viewReceipt:id=>{const o=state.orders.find(x=>x.id===id);if(o){pendingOrder=null;showReceipt(o,'view')}},savePendingOrder,discardPendingOrder,editOrder,deleteOrder});
@@ -450,7 +434,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+    import { getFirestore, doc, getDocFromServer, setDoc, onSnapshot, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDJoCR8WI82rBZWQ-md1bxR4TWLykX2Rgk",
@@ -470,40 +454,102 @@
       const sharedRef = doc(db, "restaurant", "sharedState");
       let applyingRemote = false;
       let lastPayload = null;
+      let baseline = null;
+      const clone=x=>JSON.parse(JSON.stringify(x));
+      const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
       let saveTimer = null;
 
-      window.firebaseSaveState = async (data) => {
-        if (applyingRemote) return;
-        await setDoc(sharedRef, { payload: JSON.parse(JSON.stringify(data)), updatedAt: serverTimestamp() }, {merge:true});
+      // Merge only changes made locally, against the latest server snapshot.
+      let writeQueue=Promise.resolve();
+      window.firebaseSaveState = (data) => {
+        const desired=clone(data), before=baseline&&clone(baseline);
+        if(!before)return Promise.reject(Error('Chưa có dữ liệu máy chủ'));
+        const task=writeQueue.catch(()=>{}).then(()=>runTransaction(db,async tx=>{
+          const snap=await tx.get(sharedRef);if(!snap.exists())throw Error('Thiếu dữ liệu máy chủ');
+          const remote=clone(snap.data().payload), next=clone(remote);
+          for(const key of Object.keys(desired)){
+            if(same(before[key],desired[key]))continue;
+            if(['orders','products','customers','expenses'].includes(key)){
+              const old=before[key]||[], wanted=desired[key]||[], current=remote[key]||[];
+              const ids=new Set([...old,...wanted].map(x=>String(x.id)));
+              let merged=current.slice();
+              for(const id of ids){
+                const a=old.filter(x=>String(x.id)===id), b=wanted.filter(x=>String(x.id)===id);
+                if(same(a,b))continue;
+                const c=current.filter(x=>String(x.id)===id);
+                if(!same(a,c)&&!same(b,c))throw Error('Dữ liệu vừa thay đổi trên thiết bị khác. Tải lại và thử lại.');
+                merged=merged.filter(x=>String(x.id)!==id);merged.push(...b);
+              }
+              next[key]=merged;
+            }else if(key==='sequence'){next[key]=Math.max(Number(remote[key])||1,Number(desired[key])||1);}
+            else{if(!same(before[key],remote[key])&&!same(desired[key],remote[key]))throw Error('Dữ liệu đã thay đổi. Tải lại và thử lại.');next[key]=desired[key];}
+          }
+          tx.update(sharedRef,{payload:next,updatedAt:serverTimestamp()});return next;
+        }));writeQueue=task;return task;
+      };
+      window.firebaseCommitOrder=async(request,editing,isCustomer)=>{
+        const reqRef=doc(db,'restaurant','sharedState','orderRequests',request._requestId);
+        return runTransaction(db,async tx=>{
+          const prior=await tx.get(reqRef);if(prior.exists())return prior.data().result;
+          const snap=await tx.get(sharedRef);if(!snap.exists())throw Error('Chưa có dữ liệu máy chủ');
+          const payload=clone(snap.data().payload), orders=payload.orders||[];
+          const order=clone(request), action=order._customerTableAction,target=order._targetId,saveCustomer=order._saveCustomer;
+          delete order._requestId;delete order._customerTableAction;delete order._targetId;delete order._saveCustomer;
+          const table=normalizeTable(order.tableAddress);
+          const open=orders.filter(o=>normalizeTable(o.tableAddress)===table&&o.status==='Chưa thanh toán'&&o.tableSessionActive!==false).sort((a,b)=>b.id-a.id)[0];
+          let saved=order,isAdd=false;
+          if(isCustomer&&table&&action==='add'){
+            if(!open||String(open.id)!==String(target))throw Error('Phiên bàn đã thay đổi. Liên hệ nhân viên trước khi gọi thêm');
+            isAdd=true;saved=open;
+            for(const item of order.items){const ex=saved.items.find(x=>x.productId===item.productId&&Number(x.price)===Number(item.price));if(ex)ex.qty+=item.qty;else saved.items.push(clone(item));}
+            saved.total=saved.items.reduce((n,i)=>n+i.qty*i.price,0);saved.lastAddedAt=new Date().toISOString();saved.lastAddedItems=order.items;saved.note=[saved.note,order.note].filter(Boolean).join(' | ');
+          }else if(editing){
+            const matches=orders.filter(o=>o.id===order.id);if(matches.length!==1)throw Error('ID đơn không duy nhất hoặc đơn đã bị xóa');
+            const old=matches[0];saved={...old,...order};orders[orders.indexOf(old)]=saved;
+          }else{
+            if(isCustomer&&table&&open){if(action!=='new'||String(open.id)!==String(target))throw Error('Bàn vừa có đơn mới. Vui lòng kiểm tra lại với nhân viên');open.tableSessionActive=false;open.tableSessionClosedReason='Khách mới vào bàn';}
+            let seq=Math.max(1,Number(payload.sequence)||1);const codes=new Set(orders.map(o=>o.code));
+            do{order.code='DH-'+order.date.replaceAll('-','')+'-'+String(seq++).padStart(4,'0')}while(codes.has(order.code));
+            payload.sequence=seq;order.id=Math.max(Date.now(),...orders.map(o=>Number(o.id)||0).map(n=>n+1));orders.unshift(order);
+          }
+          payload.orders=orders;
+          if(saveCustomer&&order.customerPhone&&order.customerName!=='Khách lẻ'){
+            const customers=payload.customers||[], c=customers.find(x=>String(x.phone||'').replace(/\s/g,'')===order.customerPhone.replace(/\s/g,''));
+            const fields={name:order.customerName,phone:order.customerPhone,address:order.customerAddress||'',updatedAt:today()};if(c)Object.assign(c,fields);else customers.unshift({id:'c'+request._requestId,createdAt:today(),...fields});payload.customers=customers;
+          }
+          const result={order:clone(saved),isAdd};tx.update(sharedRef,{payload,updatedAt:serverTimestamp()});tx.set(reqRef,{result,createdAt:serverTimestamp()});return result;
+        });
       };
       window.firebaseSaveProducts=async(products)=>{return await runTransaction(db,async tx=>{const snap=await tx.get(sharedRef);if(!snap.exists()||!snap.data().payload)throw Error('Chưa có dữ liệu Firebase');const remote=snap.data().payload.products||[];const byId=new Map(remote.map(p=>[String(p.id),p]));const merged=products.filter(p=>byId.has(String(p.id))).map(p=>({...byId.get(String(p.id)),name:p.name,category:p.category,price:p.price}));const seen=new Set(merged.map(p=>String(p.id)));merged.push(...remote.filter(p=>!seen.has(String(p.id))));tx.update(sharedRef,{'payload.products':merged,updatedAt:serverTimestamp()});return merged;});};
       window.firebaseKitchenUpdate=async(date,id,kind,n)=>{await runTransaction(db,async tx=>{const snap=await tx.get(sharedRef);if(!snap.exists())throw Error("Chưa có dữ liệu trên Firebase");const d=snap.data();const next=window.kitchenPlan(d.payload,d.kitchen||{},date,id,kind,n);tx.update(sharedRef,{kitchen:next});});};
 
-      const first = await getDoc(sharedRef);
+      const first = await getDocFromServer(sharedRef);
       if (first.exists() && first.data().payload) {
         applyingRemote = true;
         window.applyKitchenData(first.data().kitchen);
         window.applyFirebaseState(first.data().payload);
-        lastPayload=JSON.stringify(first.data().payload);
+        lastPayload=JSON.stringify(first.data().payload);baseline=clone(first.data().payload);
         applyingRemote = false;
       } else {
         await setDoc(sharedRef, { payload: window.getAppStateForFirebase(), updatedAt: serverTimestamp() }, {merge:true});
-        window.applyKitchenData(null);
+        baseline=clone(window.getAppStateForFirebase());window.applyKitchenData(null);
       }
       if(window.markFirebaseReady)window.markFirebaseReady();
 
-      onSnapshot(sharedRef, snap => {
+      onSnapshot(sharedRef, {includeMetadataChanges:true}, snap => {
+        if(snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
+        baseline=clone(snap.data()?.payload||{});
         if (!snap.exists() || !snap.data().payload) return;
         applyingRemote = true;
         window.applyKitchenData(snap.data().kitchen);
         const serialized=JSON.stringify(snap.data().payload);
         if(serialized!==lastPayload){lastPayload=serialized;window.applyFirebaseState(snap.data().payload)}else if(activeSection==='kitchen')renderKitchen();
         applyingRemote = false;
-      }, err => console.error("Firebase realtime sync:", err));
+      }, err => {firebaseRemoteReady=false;console.error("Firebase realtime sync:",err);toast("Mất đồng bộ Firebase. Vui lòng tải lại trang.");});
 
       console.log("Firebase connected: restaurant/sharedState");
     } catch (e) {
-      console.error("Firebase initialization failed:", e); if(window.markFirebaseReady)window.markFirebaseReady();
+      console.error("Firebase initialization failed:", e); firebaseRemoteReady=false;toast("Không kết nối được Firebase. Vui lòng tải lại trang.");
     }
   </script>
 </body>
