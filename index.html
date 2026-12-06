@@ -300,7 +300,12 @@
 
   function relevantOrder(o){const f=selectedFilters();return o.items.some(i=>(f.category==='all'||i.category===f.category)&&(f.productId==='all'||i.productId===f.productId))}
   function filteredOrderTotal(o){const f=selectedFilters();return(o.items||[]).filter(i=>(f.category==='all'||i.category===f.category)&&(f.productId==='all'||i.productId===f.productId)).reduce((s,i)=>s+i.qty*i.price,0)}
-  async function toggleOrderStatus(id){if(!requireShopMode()||paymentBusy.has(id))return;const o=state.orders.find(x=>x.id===id);if(!o||!firebaseRemoteReady||!window.firebaseSetPayment)return toast('Chưa kết nối máy chủ');const desired=o.status==='Đã thanh toán'?'Chưa thanh toán':'Đã thanh toán';paymentBusy.add(id);renderDashboard();try{await window.firebaseSetPayment(id,desired,o.status,o.total,JSON.stringify(o.items));toast('Đã lưu '+desired+' · '+o.code);}catch(e){alert('Chưa xác nhận cập nhật: '+e.message);}finally{paymentBusy.delete(id);if(activeSection==='dashboard')renderDashboard();}}
+  // Compare only billing fields, independent of Firestore map and item ordering.
+  function paymentItemsSignature(items){
+    const rows=(items||[]).map(i=>JSON.stringify([String(i.productId??''),Number(i.qty),Number(i.price)]));
+    return JSON.stringify(rows.sort());
+  }
+  async function toggleOrderStatus(id){if(!requireShopMode()||paymentBusy.has(id))return;const o=state.orders.find(x=>x.id===id);if(!o||!firebaseRemoteReady||!window.firebaseSetPayment)return toast('Chưa kết nối máy chủ');const desired=o.status==='Đã thanh toán'?'Chưa thanh toán':'Đã thanh toán';paymentBusy.add(id);renderDashboard();try{await window.firebaseSetPayment(id,desired,o.status,o.total,paymentItemsSignature(o.items));toast('Đã lưu '+desired+' · '+o.code);}catch(e){alert('Chưa xác nhận cập nhật: '+e.message);}finally{paymentBusy.delete(id);if(activeSection==='dashboard')renderDashboard();}}
 
 
   function upsertCustomer(name,phone,address){const normalized=phone.replace(/\s/g,''),existing=state.customers.find(c=>(c.phone||'').replace(/\s/g,'')===normalized);if(existing){existing.name=name;existing.phone=phone;existing.address=address;existing.updatedAt=today();return existing.id}const customer={id:'c'+Date.now(),name,phone,address,createdAt:today(),updatedAt:today()};state.customers.unshift(customer);return customer.id}
@@ -443,7 +448,8 @@
       let lastPayload = null;
       let baseline = null;
       const clone=x=>JSON.parse(JSON.stringify(x));
-      const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+      const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+      const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
       let saveTimer = null;
 
       // Merge only changes made locally, against the latest server snapshot.
@@ -480,7 +486,7 @@
           const payload=clone(snap.data().payload),orders=payload.orders||[],o=orders.find(x=>x.id===id);
           if(!o)throw Error('Đơn không còn tồn tại');
           if(o.status===desired)return;
-          if(o.status!==expected||o.total!==total||JSON.stringify(o.items)!==items)throw Error('Đơn vừa thay đổi. Kiểm tra lại món và số tiền trước khi thanh toán.');
+          if(o.status!==expected||Number(o.total)!==Number(total)||paymentItemsSignature(o.items)!==items)throw Error('Đơn vừa thay đổi. Kiểm tra lại món và số tiền trước khi thanh toán.');
           const table=normalizeTable(o.tableAddress);
           if(desired==='Chưa thanh toán'&&table&&orders.some(x=>x.id!==id&&normalizeTable(x.tableAddress)===table&&x.status==='Chưa thanh toán'&&x.tableSessionActive!==false))throw Error('Bàn đã có phiên mới; không thể mở lại phiên cũ.');
           o.status=desired;if(table)o.tableSessionActive=desired==='Chưa thanh toán';
