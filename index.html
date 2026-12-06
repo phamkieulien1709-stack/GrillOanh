@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js" crossorigin>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Quản lý kinh doanh — Nem Nướng Dũng Hiền</title>
@@ -117,11 +123,11 @@
     ['huong-duong','Hướng dương','Đồ nhắm',10000],['bo-kho','Bò khô','Đồ nhắm',25000],['ga-kho','Gà khô','Đồ nhắm',25000],['lac-rang','Lạc rang','Đồ nhắm',10000]
   ].map(x=>({id:x[0],name:x[1],category:x[2],price:x[3],cost:0}));
   const defaultState=()=>({products:PRODUCTS.map(p=>({...p})),employees:['Chủ quán','Nhân viên 1'],customers:[],orders:[],expenses:[],sequence:1});
-  let state=loadState(),activeSection='dashboard',cart={},menuCategory='all',menuSearch='',lastOrder=null,pendingOrder=null,editingOrderId=null,editingExpenseId=null,orderDraft={};
+  let state=(new URLSearchParams(location.search).get('customer')==='1'||new URLSearchParams(location.search).get('mode')==='customer')?defaultState():loadState(),activeSection='dashboard',cart={},menuCategory='all',menuSearch='',lastOrder=null,pendingOrder=null,editingOrderId=null,editingExpenseId=null,orderDraft={};
   const URL_PARAMS=new URLSearchParams(location.search);
   const customerTableParam=(URL_PARAMS.get('table')||'').trim().toUpperCase();
   let customerTableChoice=null, confirmedTableId=null, tableStep=0; const paymentBusy=new Set(); // null=chưa chọn khi bàn có phiên mở; 'add'=gọi thêm; 'new'=khách mới
-  let firebaseRemoteReady=false, orderSaving=false;
+  let firebaseRemoteReady=false, orderSaving=false, firebaseConnectionError=false;
   const newRequestId=()=>crypto.randomUUID();
   function normalizeTable(v){const raw=String(v||'').trim().toUpperCase();if(!raw)return '';const m=raw.match(/(?:BÀN\s*|BAN\s*|B)?0*(\d{1,2})$/i);return m?'B'+String(Number(m[1])).padStart(2,'0'):raw}
   function activeTableOrder(table){const t=normalizeTable(table);return state.orders.filter(o=>normalizeTable(o.tableAddress)===t&&o.status==='Chưa thanh toán'&&o.tableSessionActive!==false).sort((a,b)=>Number(b.id)-Number(a.id))[0]||null}
@@ -131,7 +137,7 @@
   window.getAppStateForFirebase=()=>JSON.parse(JSON.stringify(state));
   window.markFirebaseReady=()=>{firebaseRemoteReady=true;if(customerMode&&activeSection==='neworder')renderNewOrder()};
   let firebaseBaselineReady=false,knownRemoteOrderIds=new Set(),knownRemoteAddAt=new Map(),unreadQrOrders=[];
-  window.applyFirebaseState=data=>{if(!data||typeof data!=='object')return;data={...data};delete data.users;firebaseRemoteReady=true;const incomingOrders=Array.isArray(data.orders)?data.orders:[];if(firebaseBaselineReady&&!customerMode){const fresh=incomingOrders.filter(o=>!knownRemoteOrderIds.has(String(o.id))&&o.employee==='Khách tự đặt');fresh.slice().reverse().forEach(queueNewQrOrder);const adds=incomingOrders.filter(o=>knownRemoteOrderIds.has(String(o.id))&&o.lastAddedAt&&knownRemoteAddAt.get(String(o.id))!==o.lastAddedAt);adds.slice().reverse().forEach(o=>queueNewQrOrder({...o,_qrAction:'add',items:o.lastAddedItems||[]}))}knownRemoteOrderIds=new Set(incomingOrders.map(o=>String(o.id)));knownRemoteAddAt=new Map(incomingOrders.filter(o=>o.lastAddedAt).map(o=>[String(o.id),o.lastAddedAt]));firebaseBaselineReady=true;const base=defaultState();state={...base,...data,products:Array.isArray(data.products)?data.products:base.products,employees:Array.isArray(data.employees)&&data.employees.length?data.employees:base.employees,customers:Array.isArray(data.customers)?data.customers:[],orders:incomingOrders,expenses:Array.isArray(data.expenses)?data.expenses:[]};localStorage.setItem(STORAGE_KEY,JSON.stringify(state));initFilters();if(!(activeSection==='settings'&&(menuDraftOrder||menuConfigBusy||menuDrag)))render();};
+  window.applyFirebaseState=data=>{if(!data||typeof data!=='object')return;data={...data};delete data.users;firebaseRemoteReady=true;const incomingOrders=Array.isArray(data.orders)?data.orders:[];if(firebaseBaselineReady&&!customerMode){const fresh=incomingOrders.filter(o=>!knownRemoteOrderIds.has(String(o.id))&&o.employee==='Khách tự đặt');fresh.slice().reverse().forEach(queueNewQrOrder);const adds=incomingOrders.filter(o=>knownRemoteOrderIds.has(String(o.id))&&o.lastAddedAt&&knownRemoteAddAt.get(String(o.id))!==o.lastAddedAt);adds.slice().reverse().forEach(o=>queueNewQrOrder({...o,_qrAction:'add',items:o.lastAddedItems||[]}))}knownRemoteOrderIds=new Set(incomingOrders.map(o=>String(o.id)));knownRemoteAddAt=new Map(incomingOrders.filter(o=>o.lastAddedAt).map(o=>[String(o.id),o.lastAddedAt]));firebaseBaselineReady=true;const base=defaultState();state={...base,...data,products:Array.isArray(data.products)?data.products:base.products,employees:Array.isArray(data.employees)&&data.employees.length?data.employees:base.employees,customers:Array.isArray(data.customers)?data.customers:[],orders:incomingOrders,expenses:Array.isArray(data.expenses)?data.expenses:[]};if(!customerMode){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}initFilters();if(!(activeSection==='settings'&&(menuDraftOrder||menuConfigBusy||menuDrag)))render();};
   const money=n=>new Intl.NumberFormat('vi-VN').format(Math.round(Number(n)||0))+' đ';
   const num=n=>new Intl.NumberFormat('vi-VN').format(Math.round(Number(n)||0));
   const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -195,7 +201,7 @@
   }
   function renderCustomerTableSessionBox(){
     const table=normalizeTable(customerTableParam),open=activeTableOrder(table);
-    if(!firebaseRemoteReady)return '<div class="sync-wait">Đang kết nối máy chủ…</div>';
+    if(!firebaseRemoteReady)return `<div class="card" style="text-align:center;padding:30px 16px"><div class="eyebrow">Nem nướng Dũng Hiền</div><h2>Chào mừng đến ${esc(table)}</h2><p role="status">${firebaseConnectionError?'Chưa kết nối được máy chủ.':'Đang kiểm tra trạng thái bàn…'}</p><p class="muted small">Vui lòng chờ xác nhận phiên bàn trước khi gọi món.</p>${firebaseConnectionError?'<button class="btn primary" onclick="location.reload()">Thử lại</button>':'<progress aria-label="Đang kết nối"></progress>'}</div>`;
     if(tableStep===2)return `<div class="table-lock">${esc(table)} · ${customerTableChoice==='add'?'Gọi thêm · '+esc(open?.code||''):'Khách mới'} <button class="btn ghost sm" onclick="restartTableChoice()">Đổi lựa chọn</button></div>`+(customerTableChoice==='add'?customerOrderSummary(open):'');
     if(tableStep===1)return `<div class="card"><h2>Bước 2/3 · Xác nhận ${customerTableChoice==='add'?'đơn của quý khách':'khách mới'}</h2>${customerTableChoice==='add'?customerOrderSummary(open):'<p>Đơn mới độc lập, không cộng vào đơn trước.</p>'}<button class="btn primary" onclick="confirmTableChoice()">Xác nhận và chọn món</button> <button class="btn ghost" onclick="restartTableChoice()">Quay lại</button></div>`;
     return `<div class="card"><h2>Bước 1/3 · Chào mừng đến ${esc(table)}</h2><p>${open?'Bàn đang có đơn chưa thanh toán. Vui lòng chọn đúng phiên của quý khách.':'Bàn chưa có đơn đang mở.'}</p><div class="table-session-actions">${open?'<button class="btn ghost" onclick="chooseTableSession(&quot;add&quot;)">Tôi đang ngồi tại bàn — Gọi thêm</button>':''}<button class="btn ghost" onclick="chooseTableSession('new')">Tôi là khách mới — Bắt đầu</button></div></div>`;
@@ -442,7 +448,11 @@
       const app = initializeApp(firebaseConfig);
       const auth = getAuth(app);
       const db = getFirestore(app);
-      await signInAnonymously(auth);
+      const startupAt=performance.now();
+      await auth.authStateReady();
+      if (!auth.currentUser) await signInAnonymously(auth);
+      console.info('[QR startup] Authentication ms:', Math.round(performance.now()-startupAt));
+      const readAt=performance.now();
       const sharedRef = doc(db, "restaurant", "sharedState");
       let applyingRemote = false;
       let lastPayload = null;
@@ -530,33 +540,36 @@
       window.firebaseSaveProducts=async(products)=>{return await runTransaction(db,async tx=>{const snap=await tx.get(sharedRef);if(!snap.exists()||!snap.data().payload)throw Error('Chưa có dữ liệu Firebase');const remote=snap.data().payload.products||[];const byId=new Map(remote.map(p=>[String(p.id),p]));const merged=products.filter(p=>byId.has(String(p.id))).map(p=>({...byId.get(String(p.id)),name:p.name,category:p.category,price:p.price}));const seen=new Set(merged.map(p=>String(p.id)));merged.push(...remote.filter(p=>!seen.has(String(p.id))));tx.update(sharedRef,{'payload.products':merged,updatedAt:serverTimestamp()});return merged;});};
       window.firebaseKitchenUpdate=async(date,id,kind,n)=>{await runTransaction(db,async tx=>{const snap=await tx.get(sharedRef);if(!snap.exists())throw Error("Chưa có dữ liệu trên Firebase");const d=snap.data();const next=window.kitchenPlan(d.payload,d.kitchen||{},date,id,kind,n);tx.update(sharedRef,{kitchen:next});});};
 
-      const first = await getDocFromServer(sharedRef);
-      if (first.exists() && first.data().payload) {
-        applyingRemote = true;
-        window.applyKitchenData(first.data().kitchen);
-        window.applyFirebaseState(first.data().payload);
-        lastPayload=JSON.stringify(first.data().payload);baseline=clone(first.data().payload);
-        applyingRemote = false;
-      } else {
-        await setDoc(sharedRef, { payload: window.getAppStateForFirebase(), updatedAt: serverTimestamp() }, {merge:true});
-        baseline=clone(window.getAppStateForFirebase());window.applyKitchenData(null);
-      }
-      if(window.markFirebaseReady)window.markFirebaseReady();
-
-      onSnapshot(sharedRef, {includeMetadataChanges:true}, snap => {
+      // One server-confirmed listener supplies both initial state and realtime updates.
+      // Cached snapshots must never unlock table selection.
+      let initialized=false, initializing=false;
+      const timeout=setTimeout(()=>{if(!initialized){firebaseConnectionError=true;if(customerMode&&activeSection==='neworder')renderNewOrder();}},12000);
+      onSnapshot(sharedRef, {includeMetadataChanges:true}, async snap => {
         if(snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
-        baseline=clone(snap.data()?.payload||{});
-        if (!snap.exists() || !snap.data().payload) return;
-        applyingRemote = true;
-        window.applyKitchenData(snap.data().kitchen);
-        const serialized=JSON.stringify(snap.data().payload);
-        if(serialized!==lastPayload){lastPayload=serialized;window.applyFirebaseState(snap.data().payload)}else if(activeSection==='kitchen')renderKitchen();
-        applyingRemote = false;
-      }, err => {firebaseRemoteReady=false;console.error("Firebase realtime sync:",err);toast("Mất đồng bộ Firebase. Vui lòng tải lại trang.");});
+        try {
+          if(!snap.exists() || !snap.data().payload){
+            if(customerMode||kitchenMode)throw Error('Chưa có dữ liệu máy chủ');
+            if(initializing)return;
+            initializing=true;
+            await runTransaction(db,async tx=>{const current=await tx.get(sharedRef);if(!current.exists()||!current.data().payload)tx.set(sharedRef,{payload:window.getAppStateForFirebase(),updatedAt:serverTimestamp()},{merge:true});});
+            return;
+          }
+          const data=snap.data();
+          const first=!initialized;
+          initialized=true;firebaseConnectionError=false;clearTimeout(timeout);
+          if(first)console.info('[QR startup] Firestore ms:',Math.round(performance.now()-readAt),'Total ms:',Math.round(performance.now()));
+          baseline=clone(data.payload);
+          window.applyKitchenData(data.kitchen);
+          const serialized=JSON.stringify(data.payload);
+          if(first||serialized!==lastPayload){lastPayload=serialized;window.applyFirebaseState(data.payload);}
+          else if(activeSection==='kitchen')renderKitchen();
+          if(!firebaseRemoteReady)window.markFirebaseReady();
+        }catch(err){firebaseRemoteReady=false;firebaseConnectionError=true;console.error('Firebase snapshot:',err);if(customerMode&&activeSection==='neworder')renderNewOrder();else toast('Chưa đồng bộ được Firebase.');}
+      }, err => {clearTimeout(timeout);firebaseRemoteReady=false;firebaseConnectionError=true;console.error('Firebase realtime sync:',err);if(customerMode&&activeSection==='neworder')renderNewOrder();else toast('Mất đồng bộ Firebase. Vui lòng tải lại trang.');});
 
       console.log("Firebase connected: restaurant/sharedState");
     } catch (e) {
-      console.error("Firebase initialization failed:", e); firebaseRemoteReady=false;toast("Không kết nối được Firebase. Vui lòng tải lại trang.");
+      console.error("Firebase initialization failed:", e); firebaseRemoteReady=false;firebaseConnectionError=true;if(customerMode&&activeSection==='neworder')renderNewOrder();else toast("Không kết nối được Firebase. Vui lòng tải lại trang.");
     }
   </script>
 </body>
